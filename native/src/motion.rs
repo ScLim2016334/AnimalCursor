@@ -48,7 +48,10 @@ fn ease(rate: f64, dt: f64) -> f64 {
     1.0 - (-rate * dt).exp()
 }
 
+pub const PET_SIZES: [u16; 6] = [50, 75, 100, 125, 150, 200];
+
 pub struct Motion {
+    size_percent: u16,
     pub center: Point,
     pub pose: Pose,
     direction: f64,
@@ -70,6 +73,7 @@ pub struct Motion {
 impl Default for Motion {
     fn default() -> Self {
         Self {
+            size_percent: 100,
             center: Point::default(),
             pose: Pose {
                 heading: 0.52,
@@ -92,6 +96,33 @@ impl Default for Motion {
 }
 
 impl Motion {
+    pub fn size_percent(&self) -> u16 {
+        self.size_percent
+    }
+
+    pub fn set_size(&mut self, percent: u16) {
+        self.size_percent = if PET_SIZES.contains(&percent) {
+            percent
+        } else {
+            100
+        };
+    }
+
+    fn scale(&self) -> f64 {
+        f64::from(self.size_percent) / 100.
+    }
+
+    pub fn pixel_side(&self, dpi_scale: f64) -> i32 {
+        (SIDE * self.scale() * dpi_scale).round() as i32
+    }
+
+    pub fn restart(&mut self) {
+        *self = Self {
+            size_percent: self.size_percent,
+            ..Self::default()
+        };
+    }
+
     fn time_step(&mut self, now: f64) -> f64 {
         let dt = (now - self.pose.t).clamp(0.001, 0.08);
         self.pose.t = now;
@@ -115,7 +146,7 @@ impl Motion {
         }
         // Spend the distance budget on consecutive segments, including each
         // corner of a sharp bend even when several samples fit into a tick.
-        let excess = (self.remaining - GAP).max(0.0);
+        let excess = (self.remaining - GAP * self.scale()).max(0.0);
         self.speed += (excess * 12.0 - self.speed) * ease(33.0, dt);
         let mut budget = if excess < 0.2 {
             excess
@@ -165,7 +196,7 @@ impl Motion {
     /// A dropped pet starts its next path here, including on a new monitor.
     pub fn move_resting_pet(&mut self, proposed: Point, frame: Rect) {
         if self.pose.sleep {
-            self.center = frame.bound(proposed, 44.0);
+            self.center = frame.bound(proposed, 44.0 * self.scale());
             self.foot = self.center;
             self.display = Some(frame);
         }
@@ -184,17 +215,18 @@ impl Motion {
         self.down = pressed;
         self.pose.tap = (1.0 - (now - self.last_tap) * 2.0).max(0.0);
 
-        let bound = |p| frame.bound(p, SIDE / 2.0);
+        let scale = self.scale();
+        let bound = |p| frame.bound(p, SIDE * scale / 2.0);
         let target = bound(pointer);
         if self.display != Some(frame) {
             self.display = Some(frame);
-            self.direction = if target.x < frame.x + SIDE / 2.0 + GAP {
+            self.direction = if target.x < frame.x + (SIDE / 2.0 + GAP) * scale {
                 -1.0
             } else {
                 1.0
             };
             self.center = bound(Point {
-                x: target.x - self.direction * GAP,
+                x: target.x - self.direction * GAP * scale,
                 y: target.y,
             });
             self.bearing = self.direction * 0.52;
@@ -218,7 +250,7 @@ impl Motion {
         let idle = now - self.last_activity;
         let separation = self.foot.distance(pointer);
         let mut offset = Point::default();
-        if separation < 40.0 && idle > 0.045 && travel / dt < 100.0 {
+        if separation < 40.0 * scale && idle > 0.045 && travel / dt < 100.0 {
             let angle = if separation > 5.0 {
                 (self.foot.y - pointer.y).atan2(self.foot.x - pointer.x)
             } else if self.direction > 0.0 {
@@ -227,17 +259,17 @@ impl Motion {
                 0.0
             };
             let mut end = bound(Point {
-                x: pointer.x + 43.0 * angle.cos(),
-                y: pointer.y + 43.0 * angle.sin(),
+                x: pointer.x + 43.0 * scale * angle.cos(),
+                y: pointer.y + 43.0 * scale * angle.sin(),
             });
-            if end.distance(pointer) < 38.0 {
+            if end.distance(pointer) < 38.0 * scale {
                 let side = if pointer.x < frame.x + frame.width / 2.0 {
                     43.0
                 } else {
                     -43.0
                 };
                 end = bound(Point {
-                    x: pointer.x + side,
+                    x: pointer.x + side * scale,
                     y: pointer.y,
                 });
             }
@@ -355,6 +387,34 @@ mod tests {
 
     fn tick(m: &mut Motion, p: Point) -> Pose {
         m.step(m.pose.t + DT, p, false, SCREEN)
+    }
+
+    #[test]
+    fn resizing_scales_clearance_and_keeps_the_resting_anchor() {
+        let mut m = Motion::default();
+        for percent in PET_SIZES {
+            m.set_size(percent);
+            m.restart();
+            let scale = f64::from(percent) / 100.;
+            let p = Point { x: 600., y: 400. };
+            tick(&mut m, p);
+            assert_eq!(m.center.x, p.x - GAP * scale);
+            for dpi in [1., 1.25, 1.5, 2., 3.] {
+                assert_eq!(m.pixel_side(dpi), (128. * dpi * scale).round() as i32);
+            }
+            m.settle(0.3);
+            m.move_resting_pet(Point::default(), SCREEN);
+            assert_eq!(m.center.x, 44. * scale);
+            assert_eq!(m.center.y, 44. * scale);
+            m.move_resting_pet(p, SCREEN);
+            m.set_size(100);
+            m.move_resting_pet(m.center, SCREEN);
+            assert_eq!(m.center, p);
+        }
+        for invalid in [0, 1, 201, u16::MAX] {
+            m.set_size(invalid);
+            assert_eq!(m.size_percent(), 100);
+        }
     }
 
     #[test]

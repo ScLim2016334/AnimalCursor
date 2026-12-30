@@ -66,7 +66,7 @@ mod tests {
         for p in src[..BYTES / 2].chunks_exact_mut(4) {
             p.copy_from_slice(&[3, 80, 167, 180]);
         }
-        for side in [32, 128, 160, 192, 224, 256, 320, 384] {
+        for side in [32, 64, 96, 128, 160, 192, 224, 256, 320, 384, 512, 768] {
             let mut dst = vec![0; side * side * 4];
             Scale::new(side).apply(&src, &mut dst);
             assert!(dst[..dst.len() / 2]

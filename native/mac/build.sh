@@ -5,7 +5,7 @@ if [ -x .tools/cargo/bin/cargo ]; then
     export CARGO_HOME="$PWD/.tools/cargo" RUSTUP_HOME="$PWD/.tools/rustup"
     export PATH="$CARGO_HOME/bin:$PATH"
 fi
-app="${BUILD_DIR:-build/v081}/AnimalCursor Native.app"
+app="${BUILD_DIR:-build/v082}/AnimalCursor Native.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 work=target/mac-slices
 mkdir -p "$work"

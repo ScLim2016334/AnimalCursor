@@ -4,7 +4,7 @@
 use super::scale::{Scale, BYTES};
 use animalcursor::{
     animation::{Player, Pose, CLIPS, PETS},
-    motion::{HorizontalShake, Motion, Point, Rect, SIDE},
+    motion::{HorizontalShake, Motion, Point, Rect, PET_SIZES},
     Renderer,
 };
 use std::{
@@ -35,6 +35,13 @@ const PICK: usize = 6;
 const HOTKEYS: [(usize, VIRTUAL_KEY); 3] = [(REST, VK_P), (NEXT, VK_N), (PICK, VK_M)];
 const PET: usize = 100;
 const CLIP: usize = 200;
+const PET_SIZE: usize = 300;
+
+fn size_preference() -> Option<std::path::PathBuf> {
+    let root = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
+    root.is_absolute()
+        .then(|| root.join("AnimalCursor").join("size-percent.txt"))
+}
 static TASKBAR_CREATED: OnceLock<u32> = OnceLock::new();
 
 fn wide(text: &str) -> Vec<u16> {
@@ -435,10 +442,21 @@ impl Window {
         Ok(())
     }
 
-    unsafe fn menu(&self, p: POINT, picker: HMENU, paused: bool, parked: bool) -> usize {
+    unsafe fn menu(
+        &self,
+        p: POINT,
+        picker: HMENU,
+        paused: bool,
+        parked: bool,
+        percent: u16,
+    ) -> usize {
         let menu = CreatePopupMenu();
         let actions = CreatePopupMenu();
-        if menu.is_null() || actions.is_null() {
+        let sizes = CreatePopupMenu();
+        if menu.is_null() || actions.is_null() || sizes.is_null() {
+            if !sizes.is_null() {
+                DestroyMenu(sizes);
+            }
             DestroyMenu(picker);
             if !menu.is_null() {
                 DestroyMenu(menu);
@@ -480,6 +498,20 @@ impl Window {
         );
         item(NEXT, &hotkey("Next animal", "N", self.hotkeys[1]), 0);
         item(0, "", MF_SEPARATOR);
+        for (i, &size) in PET_SIZES.iter().enumerate() {
+            let flags = if size == percent {
+                MF_CHECKED
+            } else {
+                MF_STRING
+            };
+            let label = if size == 100 {
+                "100% (Default)".to_owned()
+            } else {
+                format!("{size}%")
+            };
+            AppendMenuW(sizes, flags, PET_SIZE + i, wide(&label).as_ptr());
+        }
+        item(sizes as usize, "Animal size", MF_POPUP);
         for (i, (_, title, _)) in CLIPS.iter().enumerate() {
             AppendMenuW(actions, MF_STRING, CLIP + i, wide(title).as_ptr());
         }
@@ -554,7 +586,16 @@ impl App {
         let renderer = Renderer::offscreen()?;
         let window = Window::new(smoke)?;
         let display = Display::at(cursor().unwrap_or(POINT { x: 0, y: 0 }))?;
-        let bitmap = Bitmap::new((display.scale * SIDE).round() as i32)?;
+        let mut motion = Motion::default();
+        if !smoke {
+            if let Some(percent) = size_preference()
+                .and_then(|path| std::fs::read_to_string(path).ok())
+                .and_then(|s| s.trim().parse().ok())
+            {
+                motion.set_size(percent);
+            }
+        }
+        let bitmap = Bitmap::new(motion.pixel_side(display.scale))?;
         Ok(Self {
             window,
             renderer,
@@ -562,7 +603,7 @@ impl App {
             bitmap,
             portraits: Portraits::default(),
             display,
-            motion: Motion::default(),
+            motion,
             player: Player::default(),
             shake: HorizontalShake::default(),
             pet: 0,
@@ -595,7 +636,13 @@ impl App {
         if picker_only {
             self.window.track(picker, p)
         } else {
-            self.window.menu(p, picker, self.paused, self.parked)
+            self.window.menu(
+                p,
+                picker,
+                self.paused,
+                self.parked,
+                self.motion.size_percent(),
+            )
         }
     }
 
@@ -666,7 +713,7 @@ impl App {
             REST => {
                 self.parked = !self.parked && !self.paused;
                 if self.paused {
-                    self.motion = Motion::default();
+                    self.motion.restart();
                 }
                 self.paused = false;
                 self.sync_style();
@@ -674,7 +721,7 @@ impl App {
             HIDE => {
                 self.paused = !self.paused;
                 if !self.paused && !self.parked {
-                    self.motion = Motion::default();
+                    self.motion.restart();
                 }
                 self.sync_style();
             }
@@ -690,11 +737,23 @@ impl App {
             }
             NEXT => self.pet = (self.pet + 1) % PETS.len(),
             v if (PET..PET + PETS.len()).contains(&v) => self.pet = v - PET,
+            v if (PET_SIZE..PET_SIZE + PET_SIZES.len()).contains(&v) => {
+                let percent = PET_SIZES[v - PET_SIZE];
+                self.resize_pet(percent)?;
+                if let Some(path) = size_preference() {
+                    if std::fs::create_dir_all(path.parent().unwrap())
+                        .and_then(|_| std::fs::write(path, percent.to_string()))
+                        .is_err()
+                    {
+                        alert("Animal size changed, but Windows could not save it for next time.");
+                    }
+                }
+            }
             v if (CLIP..CLIP + CLIPS.len()).contains(&v) => {
                 if self.paused {
                     self.paused = false;
                     if !self.parked {
-                        self.motion = Motion::default();
+                        self.motion.restart();
                     }
                     self.sync_style();
                 }
@@ -706,15 +765,31 @@ impl App {
         self.tray(id == NEXT || (PET..PET + PETS.len()).contains(&id), false)
     }
 
+    unsafe fn resize_pet(&mut self, percent: u16) -> Result<(), String> {
+        self.motion.set_size(percent);
+        self.resize_bitmap()?;
+        if self.parked {
+            self.motion
+                .move_resting_pet(self.motion.center, self.display.frame);
+        }
+        Ok(())
+    }
+
+    unsafe fn resize_bitmap(&mut self) -> Result<(), String> {
+        let size = self.motion.pixel_side(self.display.scale);
+        if self.bitmap.size != size {
+            self.bitmap = Bitmap::new(size)?;
+            self.last_render = f64::NEG_INFINITY;
+        }
+        Ok(())
+    }
+
     unsafe fn monitor(&mut self, p: POINT, refresh: bool) -> Result<(), String> {
         if refresh || MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST) != self.display.monitor {
             self.display = Display::at(p)?;
             self.shake = HorizontalShake::default();
             self.last_render = f64::NEG_INFINITY;
-            let size = (self.display.scale * SIDE).round() as i32;
-            if self.bitmap.size != size {
-                self.bitmap = Bitmap::new(size)?;
-            }
+            self.resize_bitmap()?;
         }
         Ok(())
     }
@@ -850,6 +925,18 @@ impl App {
         self.parked = true;
         self.sync_style();
         self.motion.settle(0.2);
+        self.motion.move_resting_pet(center, p);
+        for percent in PET_SIZES.into_iter().chain([100]) {
+            self.resize_pet(percent)?;
+            if self.bitmap.size != self.motion.pixel_side(self.display.scale)
+                || self.motion.center != center
+            {
+                return Err("Animal size or resting position mismatch".into());
+            }
+            self.bitmap.update(&self.pixels);
+            self.bitmap
+                .present(self.window.hwnd, self.display.pixels(center))?;
+        }
         let before = self.motion.center;
         self.portraits
             .prepare(&mut self.renderer, &mut self.pixels, self.display)?;

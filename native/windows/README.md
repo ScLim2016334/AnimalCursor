@@ -6,6 +6,7 @@ This is an unsigned desktop preview. Target Windows 10 (version 1803 or newer) o
 
 Extract the folder and launch **AnimalCursor.exe**. Click the animal icon in the notification area, including the hidden icons menu, for all controls.
 
+- In the tray menu, choose **Animal size** to switch between 50%, 75%, 100%, 125%, 150% and 200%. Your choice applies to all animals and is saved locally. Pick **100% (Default)** to reset.
 - **Ctrl + Shift + M** opens the animal picker at the pointer. Click a portrait or use the arrow keys and Enter. Escape closes the picker without changing the pet. A check mark shows which pet is active.
 - **Ctrl + Shift + P** parks the pet. Drag the resting pet to move it. Switching animals keeps the resting spot. Use the shortcut again to resume tracking.
 - **Ctrl + Shift + N** cycles animals. The tray menu includes **Choose an animal** and 21 animation previews. If another app owns a shortcut, use the tray menu instead.

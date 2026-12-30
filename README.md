@@ -2,13 +2,15 @@
 
 A tiny 3D companion for macOS and Windows. Choose one of 15 animals and watch it follow the path of your cursor. Shake the mouse sideways for a roll, draw a circle to turn, or pause for five seconds to let your companion nap.
 
-**0.8.1 preview** · [Build from source](#build-from-source) · [Animation gallery](reports/roster-v081.png) · [Noncommercial license](LICENSE.md)
+**0.8.2 preview** · [Build from source](#build-from-source) · [Animation gallery](reports/roster-v081.png) · [Noncommercial license](LICENSE.md)
 
 <p align="center">
   <img src="reports/picker-v081.png" width="620" alt="The Mac picker showing all 15 pets, from the red panda to the cobra">
 </p>
 
-**New in 0.8.1** · Monkey joins the desktop roster with a curled tail and animated hands. Press **Control + Shift + M** and choose Monkey. On Mac, type `mon` and press Return.
+**New in 0.8.2** · Open the Mac menu bar or Windows tray menu and choose **Animal size**. Pick 50%, 75%, 100%, 125%, 150% or 200%. The setting applies to all 15 pets and is saved on this computer. Choose **100% (Default)** to reset.
+
+**Try Monkey** · Press **Control + Shift + M** and choose Monkey. On Mac, type `mon` and press Return.
 
 ![Monkey standing, running, waving, napping and facing away](reports/monkey.png)
 
@@ -16,6 +18,7 @@ A tiny 3D companion for macOS and Windows. Choose one of 15 animals and watch it
 
 | Action | Shortcut or gesture |
 | --- | --- |
+| Resize your pet | **Animal size** in the app menu |
 | Choose a pet | **Control + Shift + M** |
 | Switch to the next pet | **Control + Shift + N** |
 | Rest or resume following | **Control + Shift + P** |
@@ -36,7 +39,7 @@ Use Xcode with Swift 6 and the macOS SDK. The app targets macOS 12 or later with
 
 ```sh
 ./native/mac/build.sh
-open "native/build/v081/AnimalCursor Native.app"
+open "native/build/v082/AnimalCursor Native.app"
 ```
 
 For a universal build, install the Rust standard library for both architectures first.

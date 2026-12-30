@@ -5,7 +5,9 @@ import CoreGraphics
 /// 0 faces the viewer (down the screen), +π/2 goes right, π goes up the screen.
 struct Motion {
     static let side: CGFloat = 128
-    private static let gap = 46.0
+    var scale = 1.0
+    var panelSide: CGFloat { Self.side * scale }
+    private var gap: Double { 46 * scale }
 
     private(set) var center: CGPoint = .zero
     private(set) var run = 0.0
@@ -46,7 +48,7 @@ struct Motion {
     // Spend a distance budget on consecutive segments. Even at high speed the pet
     // visits the bend of an L instead of steering diagonally through the corner.
     private mutating func advance(_ dt: Double) {
-        let excess = max(0, remaining - Self.gap)
+        let excess = max(0, remaining - gap)
         speed += (excess * 12 - speed) * (1 - exp(-33 * dt))
         var budget = min(excess, speed * dt)
         if excess < 0.2 { budget = excess }
@@ -99,7 +101,7 @@ struct Motion {
     // The panel has transparent padding, so only the pet needs to clear the edge.
     mutating func moveRestingPet(to proposed: CGPoint, in frame: CGRect) {
         guard sleeping else { return }
-        let margin = min(44.0, frame.width / 2, frame.height / 2)
+        let margin = min(44.0 * scale, frame.width / 2, frame.height / 2)
         let safe = frame.insetBy(dx: margin, dy: margin)
         center = CGPoint(x: min(safe.maxX, max(safe.minX, proposed.x)),
                          y: min(safe.maxY, max(safe.minY, proposed.y)))
@@ -116,7 +118,8 @@ struct Motion {
         down = pressed
         tap = max(0, 1 - (time - lastTap) * 2)
 
-        let safe = frame.insetBy(dx: Self.side / 2, dy: Self.side / 2)
+        let inset = min(panelSide / 2, frame.width / 2, frame.height / 2)
+        let safe = frame.insetBy(dx: inset, dy: inset)
         func bounded(_ point: CGPoint) -> CGPoint {
             CGPoint(x: min(safe.maxX, max(safe.minX, point.x)),
                     y: min(safe.maxY, max(safe.minY, point.y)))
@@ -125,8 +128,8 @@ struct Motion {
         if display != frame {
             // Seed a short path into the pointer. Never connect disconnected displays.
             display = frame
-            direction = target.x < safe.minX + Self.gap ? -1 : 1
-            foot = CGPoint(x: target.x - Double(direction) * Self.gap, y: target.y)
+            direction = target.x < safe.minX + gap ? -1 : 1
+            foot = CGPoint(x: target.x - Double(direction) * gap, y: target.y)
             center = foot
             heading = Double(direction) * 0.52
             bearing = heading
@@ -149,17 +152,17 @@ struct Motion {
         }
         let idle = time - lastActivity
 
-        // A hairpin or tight circle can leave 46 points of path inside a very
+        // A hairpin or tight circle can leave a full gap of path inside a very
         // small area. Ease to the side only as the pointer stops. Keep that offset
         // out of the path itself so the next movement still follows the trace.
         let px = foot.x - pointer.x, py = foot.y - pointer.y
         let separation = hypot(px, py)
         var offset = CGPoint.zero
-        if separation < 40 && idle > 0.045 && travel / dt < 100 {
+        if separation < 40 * scale && idle > 0.045 && travel / dt < 100 {
             let angle = separation > 5 ? atan2(py, px) : (direction > 0 ? Double.pi : 0)
-            var end = bounded(CGPoint(x: pointer.x + 43 * cos(angle), y: pointer.y + 43 * sin(angle)))
-            if hypot(end.x - pointer.x, end.y - pointer.y) < 38 {
-                end = bounded(CGPoint(x: pointer.x + (pointer.x < safe.midX ? 43 : -43), y: pointer.y))
+            var end = bounded(CGPoint(x: pointer.x + 43 * scale * cos(angle), y: pointer.y + 43 * scale * sin(angle)))
+            if hypot(end.x - pointer.x, end.y - pointer.y) < 38 * scale {
+                end = bounded(CGPoint(x: pointer.x + (pointer.x < safe.midX ? 43 : -43) * scale, y: pointer.y))
             }
             offset = CGPoint(x: end.x - foot.x, y: end.y - foot.y)
         }

@@ -5,6 +5,16 @@ import CoreGraphics
 struct MotionTests {
     static func main() {
         checkShake()
+        for percent in [50, 75, 100, 125, 150, 200] {
+            var scaled = Motion()
+            let frame = CGRect(x: 0, y: 0, width: 1200, height: 800)
+            scaled.scale = Double(percent) / 100
+            scaled.step(at: 0.1, pointer: CGPoint(x: 600, y: 400), pressed: false, frame: frame)
+            precondition(abs(scaled.center.x - (600 - 46 * scaled.scale)) < 0.01)
+            scaled.settle(at: 0.2)
+            scaled.moveRestingPet(to: .zero, in: frame)
+            precondition(scaled.center == CGPoint(x: 44 * scaled.scale, y: 44 * scaled.scale))
+        }
         var pet = Motion()
         let primary = CGRect(x: 0, y: 80, width: 1200, height: 700)
         let left = CGRect(x: -1100, y: -200, width: 1100, height: 720)

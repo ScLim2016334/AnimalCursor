@@ -1,6 +1,6 @@
 [package]
 name = "animalcursor"
-version = "0.8.1"
+version = "0.8.2"
 edition = "2021"
 license-file = "../LICENSE.md"
 publish = false

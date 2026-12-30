@@ -71,6 +71,9 @@ final class Companion: NSObject, NSApplicationDelegate {
     private var dragSurface: RestingPetView!
     private var timer: Timer?
     private var motion = Motion()
+    private let sizeOptions = [50, 75, 100, 125, 150, 200]
+    private let sizeMenu = NSMenu(title: "Animal size")
+    private let testing = CommandLine.arguments.contains("--smoke-test")
     private var lastFrame = -Double.infinity
     private var lastYaw = 0.0
     private var action = ""
@@ -116,6 +119,17 @@ final class Companion: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "All animals", action: nil, keyEquivalent: "").submenu = list
         menu.addItem(withTitle: "Next animal" + shortcuts.label(.next), action: #selector(nextPet), keyEquivalent: "").target = self
         menu.addItem(.separator())
+        let savedSize = testing ? 100 : UserDefaults.standard.integer(forKey: "animalSizePercent")
+        let percent = sizeOptions.contains(savedSize) ? savedSize : 100
+        motion.scale = Double(percent) / 100
+        for value in sizeOptions {
+            let title = value == 100 ? "100% (Default)" : "\(value)%"
+            let item = sizeMenu.addItem(withTitle: title, action: #selector(selectSize(_:)), keyEquivalent: "")
+            item.tag = value
+            item.target = self
+            item.state = value == percent ? .on : .off
+        }
+        menu.addItem(withTitle: sizeMenu.title, action: nil, keyEquivalent: "").submenu = sizeMenu
         let actions = NSMenu(title: "Animations")
         var index: Int32 = 0
         while let id = ac_clip(index, false), let label = ac_clip(index, true) {
@@ -136,7 +150,7 @@ final class Companion: NSObject, NSApplicationDelegate {
         menuItem.menu = menu
         updateControls()
 
-        let rect = NSRect(x: 0, y: 0, width: Motion.side, height: Motion.side)
+        let rect = NSRect(x: 0, y: 0, width: motion.panelSide, height: motion.panelSide)
         panel = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
                         backing: .buffered, defer: false)
         panel.isOpaque = false
@@ -149,12 +163,13 @@ final class Companion: NSObject, NSApplicationDelegate {
         let container = NSView(frame: rect)
         layer.isOpaque = false
         layer.frame = rect
-        layer.contentsScale = 2.5
+        layer.contentsScale = 320 / motion.panelSide
         layer.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
         layer.drawableSize = CGSize(width: 320, height: 320)
         container.layer = layer
         container.wantsLayer = true
         dragSurface = RestingPetView(frame: rect)
+        dragSurface.autoresizingMask = [.width, .height]
         dragSurface.movePet = { [weak self] center, pointer in
             guard let self, self.parked, !self.paused,
                   let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? self.panel.screen
@@ -196,6 +211,30 @@ final class Companion: NSObject, NSApplicationDelegate {
         menuItem.button?.toolTip = "AnimalCursor Native · " + pets[active].1 + " · " + state
         menuItem.button?.image = NSImage(systemSymbolName: parked && !paused ? "moon.zzz.fill" : "pawprint.fill",
                                         accessibilityDescription: menuItem.button?.toolTip)
+    }
+
+    @objc private func selectSize(_ item: NSMenuItem) {
+        guard sizeOptions.contains(item.tag) else { return }
+        for choice in sizeMenu.items { choice.state = choice == item ? .on : .off }
+        if !testing { UserDefaults.standard.set(item.tag, forKey: "animalSizePercent") }
+        motion.scale = Double(item.tag) / 100
+        if parked, let screen = panel.screen {
+            motion.moveRestingPet(to: motion.center, in: screen.visibleFrame)
+        }
+        // Resize the overlay and drag surface together. The Metal target stays
+        // at its original resolution, independent of the logical display size.
+        let side = motion.panelSide
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        panel.setFrame(NSRect(x: (motion.center.x - side / 2).rounded(),
+                              y: (motion.center.y - side / 2).rounded(),
+                              width: side, height: side), display: false)
+        layer.contentsScale = 320 / side
+        layer.drawableSize = CGSize(width: 320, height: 320)
+        CATransaction.commit()
+        panel.invalidateCursorRects(for: dragSurface)
+        lastFrame = -.infinity
+        if !paused { tick() }
     }
 
     @objc private func openSprites() {
@@ -320,6 +359,23 @@ final class Companion: NSObject, NSApplicationDelegate {
         guard simulateShortcut(.rest), parked, motion.sleeping, panel.isVisible,
               !panel.ignoresMouseEvents, restItem.title.hasPrefix("Resume following") else { exit(8) }
         checkDrag()
+        let original = motion.center
+        for value in sizeOptions + [100] {
+            guard let item = sizeMenu.item(withTag: value) else { exit(33) }
+            sizeMenu.performActionForItem(at: sizeMenu.index(of: item))
+            let side = CGFloat(128 * value) / 100
+            let expected = CGSize(width: side, height: side)
+            guard panel.frame.size == expected, dragSurface.bounds.size == expected,
+                  layer.bounds.size == expected, layer.drawableSize == CGSize(width: 320, height: 320),
+                  item.state == .on, sizeMenu.items.filter({ $0.state == .on }).count == 1,
+                  parked, !panel.ignoresMouseEvents, motion.center == original else { exit(34) }
+            if value == 200 { checkDrag() }
+            if motion.center != original {
+                motion.moveRestingPet(to: original, in: panel.screen!.visibleFrame)
+                positionPanel()
+            }
+        }
+        print("Passed size presets, Metal resolution, parked center and enlarged drag checks")
         guard pets.count == 15, simulateShortcut(.picker), let picker, picker.isVisible, picker.hasPortraits else { exit(23) }
         let anchor = motion.center
         DispatchQueue.main.asyncAfter(deadline: .now()+0.5) {
@@ -375,11 +431,15 @@ final class Companion: NSObject, NSApplicationDelegate {
         }
         guard simulateShortcut(.rest), !parked, !motion.sleeping, panel.ignoresMouseEvents else { exit(10) }
         print("Passed visible rest, cycling and resume checks")
+        guard let larger = sizeMenu.item(withTag: 150) else { exit(35) }
+        selectSize(larger)
+        guard panel.ignoresMouseEvents, panel.frame.width == 192 else { exit(36) }
         togglePause(pauseItem)
         guard !panel.isVisible, timer?.isValid == false else { exit(4) }
         selectPet(lastPet)
         togglePause(pauseItem)
         guard panel.isVisible, lastPet.state == .on, active == pets.count - 1 else { exit(5) }
+        guard motion.scale == 1.5, panel.frame.width == 192 else { exit(37) }
         for i in pets.indices {
             selectPet(petItems[i])
             tick()
@@ -440,7 +500,11 @@ final class Companion: NSObject, NSApplicationDelegate {
 
     private func follow() {
         timer?.invalidate()
-        if !parked { motion = Motion() }
+        if !parked {
+            let scale = motion.scale
+            motion = Motion()
+            motion.scale = scale
+        }
         lastFrame = -.infinity
         localNap = false
         startClock()
@@ -458,8 +522,8 @@ final class Companion: NSObject, NSApplicationDelegate {
     }
 
     private func positionPanel() {
-        let origin = CGPoint(x: (motion.center.x - Motion.side / 2).rounded(),
-                             y: (motion.center.y - Motion.side / 2).rounded())
+        let origin = CGPoint(x: (motion.center.x - motion.panelSide / 2).rounded(),
+                             y: (motion.center.y - motion.panelSide / 2).rounded())
         if origin != panel.frame.origin { panel.setFrameOrigin(origin) }
     }
 
