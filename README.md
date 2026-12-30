@@ -2,7 +2,11 @@
 
 A tiny 3D companion for macOS and Windows. Choose one of 15 animals and watch it follow the path of your cursor. Shake the mouse sideways for a roll, draw a circle to turn, or pause for five seconds to let your companion nap.
 
-**0.8.2 preview** · [Build from source](#build-from-source) · [Animation gallery](reports/roster-v081.png) · [Noncommercial license](LICENSE.md)
+**Download the 0.8.2 preview** · [macOS Universal](https://github.com/ScLim2016334/AnimalCursor/releases/download/v0.8.2/AnimalCursor-0.8.2-macOS-Universal.zip) · [Windows x64](https://github.com/ScLim2016334/AnimalCursor/releases/download/v0.8.2/AnimalCursor-0.8.2-Windows-x64.zip) · [Release notes and checksums](https://github.com/ScLim2016334/AnimalCursor/releases/tag/v0.8.2)
+
+Quit any older copy first. Extract the ZIP and follow **Start Here.txt**. On Mac, open **AnimalCursor Native.app** and look for the paw in the menu bar. On Windows, keep the extracted folder together and open **AnimalCursor.exe**. The Mac preview is locally signed without Apple notarization. The Windows preview is unsigned and still needs testing on a Windows PC.
+
+[Build from source](#build-from-source) · [Animation gallery](reports/roster-v081.png) · [Noncommercial license](LICENSE.md)
 
 <p align="center">
   <img src="reports/picker-v081.png" width="620" alt="The Mac picker showing all 15 pets, from the red panda to the cobra">
