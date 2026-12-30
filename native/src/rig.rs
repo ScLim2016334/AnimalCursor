@@ -73,16 +73,25 @@ impl Parts {
     }
 
     // Join a planted or swinging paw to the shoulder. Local +Y is the long axis.
-    fn limb(&mut self, parent: Frame, start: DVec3, end: DVec3, radius: f64, col: u32, mat: u32) {
+    fn limb(
+        &mut self,
+        parent: Frame,
+        start: DVec3,
+        end: DVec3,
+        radius: f64,
+        col: u32,
+        mat: u32,
+    ) -> &mut Part {
         let delta = start - end;
         let len = delta.length();
         let rotation = rz(-delta.x.atan2(delta.y)) * rx((delta.z / len).asin());
         let mid = (start + end) * 0.5;
         let frame = parent.at(mid.x, mid.y, mid.z).rotated(rotation);
-        self.ball(frame, [radius, len * 0.5 + radius * 0.76, radius], col, mat);
+        self.ball(frame, [radius, len * 0.5 + radius * 0.76, radius], col, mat)
     }
 }
 
+mod monkey;
 mod ocean;
 mod sky;
 mod snakes;
@@ -160,6 +169,7 @@ pub fn rig(id: &str, s: &Pose) -> Model {
         "redpanda" => [0xf27833, 0x552e2c, 0x442323],
         "bunny" => [0xfff6ee, 0xfff4e9, 0xffe9dc],
         "otter" => [0xb77549, 0xab6741, 0x693d2c],
+        "monkey" => [0xa55430, 0x984724, 0xffb879],
         "fox" => [0xff922b, 0xf68526, 0x56312a],
         "duck" => [0xffdf39, 0xffd22c, 0xff8c17],
         "capybara" => [0xdba160, 0xc58a53, 0x845134],
@@ -173,6 +183,7 @@ pub fn rig(id: &str, s: &Pose) -> Model {
     let duck = id == "duck";
     let otter = id == "otter";
     let fox = id == "fox";
+    let monkey = id == "monkey";
     let capy = id == "capybara";
     let (t, p, r, rest) = (s.t, s.phase, s.run, s.rest);
     let (sit, curl, bow, cover) = (s.sit, s.curl, s.bow, s.cover);
@@ -238,7 +249,9 @@ pub fn rig(id: &str, s: &Pose) -> Model {
         .taper = 0.08;
 
     // A high plume, a striped brush, or a low swimmer's tail.
-    if panda || fox || otter {
+    if monkey {
+        monkey::tail(&mut parts, body, s, coat);
+    } else if panda || fox || otter {
         let tail_swing = s.wag + 0.98 * curl + (t * 2.5).sin() * 0.28 + (p - 0.8).sin() * r * 0.33;
         let bend = if otter {
             -1.8
@@ -362,6 +375,16 @@ pub fn rig(id: &str, s: &Pose) -> Model {
                     } else {
                         3.0 * sit
                     });
+            if monkey && fore {
+                let shoulder = DVec3::new(i * 10., -9. + bob - 6. * rest, z0);
+                let wrist = DVec3::new(
+                    x + i * (4. + 8. * paw_up - 4. * cover),
+                    y + 9. * paw_up,
+                    z + 3. * cover,
+                );
+                monkey::arm(&mut parts, root, shoulder, wrist, i, coat, foot);
+                continue;
+            }
             let paw = match id {
                 "bunny" => fur,
                 "capybara" => 0x925936,
@@ -414,6 +437,14 @@ pub fn rig(id: &str, s: &Pose) -> Model {
             11.0 + 4.0 * r + 4.0 * rest + 7.0 * bow - 6.0 * sit - 3.0 * curl,
         )
         .rotated(ry(head_yaw) * (rx(pitch) * rz(roll)));
+    if monkey {
+        monkey::head(&mut parts, head, s, fur);
+        return Model {
+            head: head.origin,
+            body: body.origin,
+            parts: parts.0,
+        };
+    }
     let width = match id {
         "capybara" => 23.0,
         "bunny" => 22.0,

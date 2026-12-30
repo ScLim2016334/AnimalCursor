@@ -256,7 +256,7 @@ impl Portraits {
         }
         for (i, (_, title)) in PETS.iter().enumerate() {
             let mut flags = if i == selected { MF_CHECKED } else { MF_STRING };
-            if i > 0 && i % 7 == 0 {
+            if i == PETS.len().div_ceil(2) {
                 flags |= MF_MENUBREAK;
             }
             let id = PET + i;

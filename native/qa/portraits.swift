@@ -31,12 +31,13 @@ for pet in pets {
     save(c.makeImage()!,output.appendingPathComponent(pet[0]+".png"))
 }
 let columns=["idle-2","run-4","wave-2","nap-2","idle-5"]
-let c=context(5*145,8*140)
+let rows = pets.dropFirst(6)
+let c=context(columns.count*145,rows.count*140)
 c.setFillColor(red:0.81,green:0.92,blue:0.915,alpha:1)
-c.fill(CGRect(x:0,y:0,width:725,height:1120))
-for (row,pet) in pets.suffix(8).enumerated(){
+c.fill(CGRect(x:0,y:0,width:c.width,height:c.height))
+for (row,pet) in rows.enumerated(){
     for (col,key) in columns.enumerated(){
-        try c.draw(image(pet[0]+"-"+key),in:CGRect(x:145*col-24,y:(7-row)*140-26,width:192,height:192))
+        try c.draw(image(pet[0]+"-"+key),in:CGRect(x:145*col-24,y:(rows.count-1-row)*140-26,width:192,height:192))
     }
 }
-save(c.makeImage()!,root.deletingLastPathComponent().appendingPathComponent("reports/roster-v08.png"))
+save(c.makeImage()!,root.deletingLastPathComponent().appendingPathComponent("reports/roster-v081.png"))

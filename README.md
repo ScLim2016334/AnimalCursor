@@ -1,12 +1,16 @@
 # AnimalCursor
 
-A tiny 3D companion for macOS and Windows. Choose one of 14 animals and watch it follow the path of your cursor. Shake the mouse sideways for a roll, draw a circle to turn, or pause for five seconds to let your companion nap.
+A tiny 3D companion for macOS and Windows. Choose one of 15 animals and watch it follow the path of your cursor. Shake the mouse sideways for a roll, draw a circle to turn, or pause for five seconds to let your companion nap.
 
-**0.8 preview** · [Build from source](#build-from-source) · [Animation gallery](reports/roster-v08.png) · [Noncommercial license](LICENSE.md)
+**0.8.1 preview** · [Build from source](#build-from-source) · [Animation gallery](reports/roster-v081.png) · [Noncommercial license](LICENSE.md)
 
 <p align="center">
-  <img src="reports/picker-v08.png" width="620" alt="The Mac picker showing all 14 pets, from the red panda to the cobra">
+  <img src="reports/picker-v081.png" width="620" alt="The Mac picker showing all 15 pets, from the red panda to the cobra">
 </p>
+
+**New in 0.8.1** · Monkey joins the desktop roster with a curled tail and animated hands. Press **Control + Shift + M** and choose Monkey. On Mac, type `mon` and press Return.
+
+![Monkey standing, running, waving, napping and facing away](reports/monkey.png)
 
 ## Controls
 
@@ -32,7 +36,7 @@ Use Xcode with Swift 6 and the macOS SDK. The app targets macOS 12 or later with
 
 ```sh
 ./native/mac/build.sh
-open "native/build/v08/AnimalCursor Native.app"
+open "native/build/v081/AnimalCursor Native.app"
 ```
 
 For a universal build, install the Rust standard library for both architectures first.

@@ -75,6 +75,12 @@ fn spot(p:vec2f,c:vec2f,r:vec2f)->f32 {
         let mark=spot(vec2f(q.x,q.y+.45*q.x), vec2f(.24,.57), vec2f(.14,.065));
         base=mix(base,select(vec3f(.98,.82,.36),vec3f(.83,1.,.56),material==13),mark*front);
     }
+    if material==15 {
+        // The two brow arches meet the broad lower cheek in a heart-shaped mask.
+        let brow=spot(q,vec2f(.337,.044),vec2f(.475,.593));
+        let cheek=spot(q,vec2f(0.,-.32),vec2f(.82,.537));
+        base=mix(base,vec3f(1.,.795,.538),max(brow,cheek)*front);
+    }
     if material==9 {return vec4f(base,1.);}
     let light=normalize(vec3f(-.48,.79,.62));
     let key=dot(n,light);

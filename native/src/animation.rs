@@ -7,6 +7,7 @@ pub const PETS: &[(&str, &str)] = &[
     ("duck", "Duck"),
     ("capybara", "Capybara"),
     ("fox", "Fox"),
+    ("monkey", "Monkey"),
     ("cockatiel", "Cockatiel"),
     ("penguin", "Penguin"),
     ("bee", "Honeybee"),

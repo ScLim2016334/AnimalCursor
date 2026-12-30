@@ -320,7 +320,7 @@ final class Companion: NSObject, NSApplicationDelegate {
         guard simulateShortcut(.rest), parked, motion.sleeping, panel.isVisible,
               !panel.ignoresMouseEvents, restItem.title.hasPrefix("Resume following") else { exit(8) }
         checkDrag()
-        guard pets.count == 14, simulateShortcut(.picker), let picker, picker.isVisible, picker.hasPortraits else { exit(23) }
+        guard pets.count == 15, simulateShortcut(.picker), let picker, picker.isVisible, picker.hasPortraits else { exit(23) }
         let anchor = motion.center
         DispatchQueue.main.asyncAfter(deadline: .now()+0.5) {
             self.checkPicker(anchor: anchor, lastPet: lastPet)
@@ -344,6 +344,12 @@ final class Companion: NSObject, NSApplicationDelegate {
             view.cacheDisplay(in: view.bounds, to: bitmap)
             try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
         }
+        key(46, "m")
+        key(31, "o")
+        key(45, "n")
+        key(36, "\r")
+        guard !picker.isVisible, pets[active].0 == "monkey", motion.center == anchor, parked else { exit(32) }
+        showPicker()
         key(31, "o")
         key(8, "c")
         key(17, "t")

@@ -34,7 +34,7 @@ fn every_preview_runs_full_length_then_returns_to_the_parked_pose() {
 
 #[test]
 fn rig_is_finite_and_keeps_its_materials_and_detail() {
-    assert_eq!((PETS.len(), CLIPS.len()), (14, 21));
+    assert_eq!((PETS.len(), CLIPS.len()), (15, 21));
     for (name, _) in PETS {
         for i in 0..CLIPS.len() {
             for step in 0..24 {
@@ -45,7 +45,7 @@ fn rig_is_finite_and_keeps_its_materials_and_detail() {
                     assert!(part.basis.is_finite() && part.origin.is_finite());
                     assert!((part.basis.determinant() - 1.).abs() < 1e-10);
                     assert!(part.size.is_finite() && part.size.min_element() > 0.);
-                    assert!(part.mat <= 14 && part.col <= 0xffffff);
+                    assert!(part.mat <= 15 && part.col <= 0xffffff);
                 }
             }
         }
