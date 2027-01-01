@@ -2,7 +2,7 @@
 
 A tiny 3D companion for macOS and Windows. Choose one of 15 animals and watch it follow the path of your cursor. Shake the mouse sideways for a roll, draw a circle to turn, or pause for five seconds to let your companion nap.
 
-**Download the 0.8.2 preview** · [macOS Universal](https://github.com/ScLim2016334/AnimalCursor/releases/download/v0.8.2/AnimalCursor-0.8.2-macOS-Universal.zip) · [Windows x64](https://github.com/ScLim2016334/AnimalCursor/releases/download/v0.8.2/AnimalCursor-0.8.2-Windows-x64.zip) · [Release notes and checksums](https://github.com/ScLim2016334/AnimalCursor/releases/tag/v0.8.2)
+**Download the 0.8.4 preview** · [macOS Universal](https://github.com/ScLim2016334/AnimalCursor/releases/download/v0.8.4/AnimalCursor-0.8.4-macOS-Universal.zip) · [Windows x64](https://github.com/ScLim2016334/AnimalCursor/releases/download/v0.8.4/AnimalCursor-0.8.4-Windows-x64.zip) · [Release notes and checksums](https://github.com/ScLim2016334/AnimalCursor/releases/tag/v0.8.4)
 
 Quit any older copy first. Extract the ZIP and follow **Start Here.txt**. On Mac, open **AnimalCursor Native.app** and look for the paw in the menu bar. On Windows, keep the extracted folder together and open **AnimalCursor.exe**. The Mac preview is locally signed without Apple notarization. The Windows preview is unsigned and still needs testing on a Windows PC.
 
@@ -12,7 +12,9 @@ Quit any older copy first. Extract the ZIP and follow **Start Here.txt**. On Mac
   <img src="reports/picker-v081.png" width="620" alt="The Mac picker showing all 15 pets, from the red panda to the cobra">
 </p>
 
-**New in 0.8.2** · Open the Mac menu bar or Windows tray menu and choose **Animal size**. Pick 50%, 75%, 100%, 125%, 150% or 200%. The setting applies to all 15 pets and is saved on this computer. Choose **100% (Default)** to reset.
+**New in 0.8.4** · Each of the 15 pets has a full and a softer sound effect. Choose **Preview animal call** from the paw menu on Mac or the pet icon near the clock on Windows. If you see no preview option, quit the older app and launch the newly extracted copy. The 30 AI-generated and edited sound effects are included in the app and play offline.
+
+**Animal size** · Open the Mac menu bar or Windows tray menu and choose **Animal size**. Pick 50%, 75%, 100%, 125%, 150% or 200%. The setting applies to all 15 pets and is saved on this computer. Choose **100% (Default)** to reset.
 
 **Try Monkey** · Press **Control + Shift + M** and choose Monkey. On Mac, type `mon` and press Return.
 
@@ -22,6 +24,11 @@ Quit any older copy first. Extract the ZIP and follow **Start Here.txt**. On Mac
 
 | Action | Shortcut or gesture |
 | --- | --- |
+| Hear a call | Select **Preview animal call** or change the system output volume |
+| Toggle automatic sounds | **Animal calls on volume change** |
+| Let the pet wander along the bottom of your screen | **Self-play** |
+| Feed the pet | Select **Feeding** and hold your pointer still for 0.3 seconds. Move away while the pet chases the treat. |
+| Call your pet back | **Follow cursor**. The pet walks back from its resting spot. |
 | Resize your pet | **Animal size** in the app menu |
 | Choose a pet | **Control + Shift + M** |
 | Switch to the next pet | **Control + Shift + N** |
@@ -43,7 +50,7 @@ Use Xcode with Swift 6 and the macOS SDK. The app targets macOS 12 or later with
 
 ```sh
 ./native/mac/build.sh
-open "native/build/v082/AnimalCursor Native.app"
+open "native/build/v084/AnimalCursor Native.app"
 ```
 
 For a universal build, install the Rust standard library for both architectures first.

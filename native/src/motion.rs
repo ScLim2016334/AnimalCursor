@@ -571,3 +571,24 @@ mod tests {
         }
     }
 }
+
+impl Motion {
+    pub fn guided(&mut self, now: f64, frame: Rect, g: crate::activity::Guide) -> Pose {
+        self.pose.t = now;
+        g.animate(&mut self.pose);
+        self.center = Point { x: g.x, y: g.y };
+        self.reset_trail();
+        self.mouse = None;
+        self.down = false;
+        self.last_tap = f64::NEG_INFINITY;
+        self.display = Some(frame);
+        self.direction = if self.pose.heading.sin() < 0. {
+            -1.
+        } else {
+            1.
+        };
+        self.bearing = self.pose.heading;
+        self.last_activity = now;
+        self.pose
+    }
+}

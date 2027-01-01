@@ -1,7 +1,12 @@
 //! Win32 host for the shared Rust animation, motion and wgpu renderer.
 //! Only the event loop owns mutable app state. A Win32 callback can reenter
 //! during a window move or a menu, so callbacks just enqueue commands.
+#[path = "calls.rs"]
+mod calls;
+#[path = "food.rs"]
+mod food;
 use super::scale::{Scale, BYTES};
+use animalcursor::activity;
 use animalcursor::{
     animation::{Player, Pose, CLIPS, PETS},
     motion::{HorizontalShake, Motion, Point, Rect, PET_SIZES},
@@ -32,6 +37,11 @@ const HIDE: usize = 3;
 const QUIT: usize = 4;
 const SPRITES: usize = 5;
 const PICK: usize = 6;
+const FOLLOW: usize = 7;
+const PLAY: usize = 8;
+const FEED: usize = 9;
+const CALLS: usize = 10;
+const PREVIEW_CALL: usize = 11;
 const HOTKEYS: [(usize, VIRTUAL_KEY); 3] = [(REST, VK_P), (NEXT, VK_N), (PICK, VK_M)];
 const PET: usize = 100;
 const CLIP: usize = 200;
@@ -449,6 +459,9 @@ impl Window {
         paused: bool,
         parked: bool,
         percent: u16,
+        mode: i32,
+        sound: bool,
+        pet: usize,
     ) -> usize {
         let menu = CreatePopupMenu();
         let actions = CreatePopupMenu();
@@ -489,6 +502,20 @@ impl Window {
             ),
             0,
         );
+        let check = |v: bool| if v { MF_CHECKED } else { MF_STRING };
+        item(
+            FOLLOW,
+            "Follow cursor",
+            check(!parked && mode <= activity::RETURN),
+        );
+        item(PLAY, "Self-play", check(mode == activity::PLAY));
+        item(
+            FEED,
+            &format!("Feeding  {}  ·  Hold pointer still", activity::FOOD[pet]),
+            check(mode == activity::FEED),
+        );
+        item(PREVIEW_CALL, "Preview animal call", 0);
+        item(CALLS, "Animal calls on volume change", check(sound));
         item(HIDE, if paused { "Show pet" } else { "Pause and hide" }, 0);
         item(0, "", MF_SEPARATOR);
         item(
@@ -567,6 +594,11 @@ struct App {
     portraits: Portraits,
     display: Display,
     motion: Motion,
+    mode: i32,
+    behavior: activity::Activity,
+    treat: Option<food::Treat>,
+    calls: calls::Calls,
+    sound: bool,
     player: Player,
     shake: HorizontalShake,
     pet: usize,
@@ -604,6 +636,11 @@ impl App {
             portraits: Portraits::default(),
             display,
             motion,
+            mode: activity::FOLLOW,
+            behavior: Default::default(),
+            treat: None,
+            calls: Default::default(),
+            sound: !size_preference().is_some_and(|p| p.with_file_name("mute-calls").exists()),
             player: Player::default(),
             shake: HorizontalShake::default(),
             pet: 0,
@@ -642,6 +679,9 @@ impl App {
                 self.paused,
                 self.parked,
                 self.motion.size_percent(),
+                self.mode,
+                self.sound,
+                self.pet,
             )
         }
     }
@@ -666,6 +706,10 @@ impl App {
             "Hidden"
         } else if self.parked {
             "Resting · Drag to move"
+        } else if self.mode == activity::PLAY {
+            "Self-play"
+        } else if self.mode == activity::FEED {
+            "Feeding · Hold the pointer still"
         } else {
             "Following"
         };
@@ -710,17 +754,44 @@ impl App {
 
     unsafe fn command(&mut self, id: usize, t: f64) -> Result<(), String> {
         match id {
-            REST => {
-                self.parked = !self.parked && !self.paused;
-                if self.paused {
-                    self.motion.restart();
-                }
+            REST | FOLLOW | PLAY | FEED => {
+                self.parked = id == REST && !self.parked && !self.paused;
+                self.mode = match id {
+                    PLAY => activity::PLAY,
+                    FEED => activity::FEED,
+                    _ if self.parked => activity::FOLLOW,
+                    _ => activity::RETURN,
+                };
+                self.behavior.reset(self.mode);
+                self.treat = None;
                 self.paused = false;
                 self.sync_style();
             }
+            PREVIEW_CALL => {
+                self.calls.play(t, self.pet, true);
+                return Ok(());
+            }
+            CALLS => {
+                self.sound = !self.sound;
+                self.calls.silence();
+                if let Some(p) = size_preference().map(|p| p.with_file_name("mute-calls")) {
+                    let saved = if self.sound {
+                        !p.exists() || std::fs::remove_file(&p).is_ok()
+                    } else {
+                        std::fs::create_dir_all(p.parent().unwrap())
+                            .and_then(|_| std::fs::write(&p, "muted"))
+                            .is_ok()
+                    };
+                    if !saved {
+                        alert("Could not save the animal call setting.");
+                    }
+                }
+            }
             HIDE => {
                 self.paused = !self.paused;
-                if !self.paused && !self.parked {
+                self.calls.silence();
+                self.treat = None;
+                if !self.paused && !self.parked && self.mode == activity::FOLLOW {
                     self.motion.restart();
                 }
                 self.sync_style();
@@ -752,7 +823,7 @@ impl App {
             v if (CLIP..CLIP + CLIPS.len()).contains(&v) => {
                 if self.paused {
                     self.paused = false;
-                    if !self.parked {
+                    if !self.parked && self.mode == activity::FOLLOW {
                         self.motion.restart();
                     }
                     self.sync_style();
@@ -828,6 +899,9 @@ impl App {
 
     unsafe fn tick(&mut self, t: f64) -> Result<Duration, String> {
         let fast = Duration::from_secs_f64(1. / 60.);
+        if self.sound {
+            self.calls.poll(t, self.pet);
+        }
         let pose = if self.parked {
             if self.grab.is_some() {
                 if let Some(p) = cursor() {
@@ -838,6 +912,31 @@ impl App {
                 }
             }
             self.motion.settle(t)
+        } else if self.mode != activity::FOLLOW {
+            let Some(mouse) = cursor() else {
+                return Ok(Duration::from_millis(250));
+            };
+            if self.mode != activity::PLAY && !self.behavior.chasing() {
+                let previous = self.display;
+                self.monitor(mouse, false)?;
+                if self.display.monitor != previous.monitor {
+                    self.motion.center = self.display.points(previous.pixels(self.motion.center));
+                }
+            }
+            let g = self.behavior.tick(
+                t,
+                self.pet,
+                self.motion.center,
+                self.display.points(mouse),
+                self.display.frame,
+                self.motion.size_percent() as f64 / 100.,
+            );
+            self.mode = g.mode;
+            food::Treat::show(&mut self.treat, self.pet, self.display, g)?;
+            if g.clip >= 0 {
+                self.play(g.clip as usize, t);
+            }
+            self.motion.guided(t, self.display.frame, g)
         } else {
             // GetCursorPos may be unavailable on a locked desktop.
             let Some(p) = cursor() else {
@@ -1039,6 +1138,10 @@ pub fn run(smoke: bool) -> Result<(), String> {
                     }
                     READD => app.tray(false, true)?,
                     REFRESH => {
+                        if app.mode == activity::FEED {
+                            app.behavior.reset(app.mode);
+                            app.treat = None;
+                        }
                         let p = app.display.pixels(app.motion.center);
                         app.monitor(p, true)?;
                         if app.parked {

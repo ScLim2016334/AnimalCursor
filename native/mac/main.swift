@@ -59,6 +59,16 @@ final class Companion: NSObject, NSApplicationDelegate {
     private var active = 0
     private var paused = false
     private var parked = false
+    private enum Mode: Int32 { case follow, returning, play, feed }
+    private var mode = Mode.follow
+    private var playArea: CGRect?
+    private var playItem: NSMenuItem!
+    private var feedItem: NSMenuItem!
+    private var followItem: NSMenuItem!
+    private var callItem: NSMenuItem!
+    private let calls = VolumeCalls()
+    private var foodPanel: NSPanel?
+    private var foodPet = -1
     private var shortcuts: Shortcuts!
     private var petItems: [NSMenuItem] = []
     private var restItem: NSMenuItem!
@@ -87,6 +97,8 @@ final class Companion: NSObject, NSApplicationDelegate {
 
     func applicationDidChangeScreenParameters(_ notification: Notification) {
         screenRects.removeAll()
+        playArea = nil
+        if mode == .feed { ac_mode(engine, mode.rawValue); foodPanel?.orderOut(nil) }
         shake = HorizontalShake()
     }
     private let start = ProcessInfo.processInfo.systemUptime
@@ -103,6 +115,18 @@ final class Companion: NSObject, NSApplicationDelegate {
         menu.autoenablesItems = false
         restItem = menu.addItem(withTitle: "Rest here", action: #selector(toggleRest), keyEquivalent: "")
         restItem.target = self
+        followItem = menu.addItem(withTitle: "Follow cursor", action: #selector(resume), keyEquivalent: "")
+        playItem = menu.addItem(withTitle: "Self-play", action: #selector(selfPlay), keyEquivalent: "")
+        feedItem = menu.addItem(withTitle: "Feeding", action: #selector(feed), keyEquivalent: "")
+        menu.addItem(withTitle: "Preview animal call", action: #selector(previewCall), keyEquivalent: "").target = self
+        callItem = menu.addItem(withTitle: "Animal calls on volume change", action: #selector(toggleCalls), keyEquivalent: "")
+        for item in [followItem, playItem, feedItem, callItem] { item?.target = self }
+        callItem.state = UserDefaults.standard.bool(forKey: "disableVolumeCalls") ? .off : .on
+        calls.pet = { [weak self] in
+            guard let self, !self.paused, self.callItem.state == .on else { return nil }
+            return self.active
+        }
+        if !testing { calls.start() }
         pauseItem = menu.addItem(withTitle: "Pause and hide", action: #selector(togglePause(_:)), keyEquivalent: "p")
         pauseItem.target = self
         menu.addItem(.separator())
@@ -193,7 +217,8 @@ final class Companion: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         timer?.invalidate()
-        shortcuts.stop()
+        shortcuts?.stop()
+        if !testing { calls.stop() }
         ac_free(engine)
         engine = nil
     }
@@ -201,7 +226,12 @@ final class Companion: NSObject, NSApplicationDelegate {
     private func updateControls() {
         restItem.title = (paused || parked ? "Resume following" : "Rest here") + shortcuts.label(.rest)
         pauseItem.title = paused ? "Show pet" : "Pause and hide"
-        let state = paused ? "Hidden" : parked ? "Resting · Drag to move" : "Following"
+        let state = paused ? "Hidden" : parked ? "Resting · Drag to move" :
+            mode == .play ? "Self-play" : mode == .feed ? "Feeding · Hold the pointer still" : "Following"
+        playItem.state = mode == .play ? .on : .off
+        feedItem.state = mode == .feed ? .on : .off
+        followItem.state = !parked && (mode == .follow || mode == .returning) ? .on : .off
+        feedItem.title = "Feeding  " + foodIcon() + "  ·  Hold pointer still"
         if let panel {
             let ignore = !parked || paused
             if ignore { dragSurface.cancelDrag() }
@@ -265,20 +295,93 @@ final class Companion: NSObject, NSApplicationDelegate {
         if shake.sample(mouse, at: now) { play("roll", at: now) }
     }
 
+    @objc private func previewCall() {
+        calls.play(active, up: true)
+    }
+    @objc private func toggleCalls() {
+        callItem.state = callItem.state == .on ? .off : .on
+        calls.silence()
+        if !testing { UserDefaults.standard.set(callItem.state == .off, forKey: "disableVolumeCalls") }
+    }
+    @objc private func selfPlay() { changeMode(.play) }
+    @objc private func feed() { changeMode(.feed) }
+    @objc private func resume() { changeMode(.returning) }
     @objc private func toggleRest() {
-        if paused {
-            parked = false
-            togglePause(pauseItem)
-            return
-        }
-        parked.toggle()
+        if paused || parked { resume() } else { changeMode(.follow, rest: true) }
+    }
+    private func changeMode(_ next: Mode, rest: Bool = false) {
+        paused = false
+        parked = rest
+        mode = next
+        playArea = panel.screen?.visibleFrame
+        ac_mode(engine, mode.rawValue)
+        foodPanel?.orderOut(nil)
         shake = HorizontalShake()
         action = ""
         animateUntil = 0
-        if !paused && (slowClock || timer?.isValid != true) { startClock() }
         lastFrame = -.infinity
+        localNap = false
+        startClock()
         updateControls()
         tick()
+        if !panel.isVisible { panel.orderFrontRegardless() }
+    }
+
+    private func foodIcon() -> String {
+        guard let text = ac_food(Int32(active)) else { return "" }
+        defer { ac_release_string(text) }
+        return String(cString: text)
+    }
+    private func showFood(_ g: Guide) {
+        guard g.visible else {
+            if foodPanel?.isVisible == true { foodPanel?.orderOut(nil) }
+            return
+        }
+        if foodPanel == nil {
+            let window = NSPanel(contentRect: NSRect(x: 0,y: 0,width: 40,height: 40),
+                styleMask: [.borderless,.nonactivatingPanel], backing: .buffered, defer: false)
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            window.ignoresMouseEvents = true
+            window.hidesOnDeactivate = false
+            window.hasShadow = true
+            window.level = .floating
+            window.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle,.stationary]
+            let label = NSTextField(labelWithString: "")
+            label.alignment = .center
+            label.font = .systemFont(ofSize: 27)
+            window.contentView = label
+            foodPanel = window
+        }
+        guard let window = foodPanel else { return }
+        if active != foodPet {
+            (window.contentView as? NSTextField)?.stringValue = foodIcon()
+            foodPet = active
+        }
+        let origin = CGPoint(x: (g.food_x-20).rounded(),y: (-g.food_y-23).rounded())
+        if window.frame.origin != origin { window.setFrameOrigin(origin) }
+        window.alphaValue = min(1, (1-g.bite)*2)
+        if !window.isVisible { window.orderFrontRegardless() }
+    }
+
+    private func guide(_ mouse: CGPoint, _ frame: CGRect, at now: Double) {
+        var pose = AnimalFrame()
+        pose.pet = Int32(active)
+        pose.t = now
+        pose.run = motion.run
+        pose.phase = motion.phase
+        pose.heading = motion.heading
+        pose.rest = motion.rest
+        pose.look = motion.look
+        pose.gaze = motion.gaze
+        let g = ac_guide(engine, &pose, motion.center.x, -motion.center.y, mouse.x, -mouse.y,
+                         frame.minX, -frame.maxY, frame.width, frame.height, motion.scale)
+        motion.guided(g, pose, in: frame)
+        showFood(g)
+        if g.clip >= 0, let key = clips.first(where: { $0.value == g.clip })?.key {
+            play(key, at: now)
+        }
+        if g.mode == Mode.follow.rawValue { mode = .follow }
     }
 
     @objc private func showPicker() {
@@ -353,6 +456,13 @@ final class Companion: NSObject, NSApplicationDelegate {
 
     // Local test runs against our own window only. No mouse injection or screen capture.
     private func checkPreview() {
+        guard menuItem.menu?.item(withTitle: "Preview animal call")?.action == #selector(previewCall) else { exit(44) }
+        for pet in pets.indices {
+            for up in [true,false] {
+                guard let sound = VolumeCalls.makeSound(pet, up: up), (0.25...1.05).contains(sound.duration) else { exit(43) }
+            }
+        }
+        print("Passed Preview animal call menu check and 30 silent sound decode checks")
         guard panel.ignoresMouseEvents, panel.isVisible, !panel.isOpaque,
               panel.backgroundColor.alphaComponent == 0, !layer.isOpaque, layer.device != nil, layer.drawableSize == CGSize(width: 320, height: 320),
               let lastPet = petItems.last, timer?.isValid == true else { exit(3) }
@@ -404,7 +514,10 @@ final class Companion: NSObject, NSApplicationDelegate {
         key(31, "o")
         key(45, "n")
         key(36, "\r")
-        guard !picker.isVisible, pets[active].0 == "monkey", motion.center == anchor, parked else { exit(32) }
+        guard !picker.isVisible, pets[active].0 == "monkey", motion.center == anchor, parked else {
+            print("Picker search check failed. Visible", picker.isVisible, "selected", pets[active].0, "position preserved", motion.center == anchor, "parked", parked)
+            exit(32)
+        }
         showPicker()
         key(31, "o")
         key(8, "c")
@@ -430,7 +543,22 @@ final class Companion: NSObject, NSApplicationDelegate {
                   petItems[active].state == .on, parked, motion.center == anchor else { exit(9) }
         }
         guard simulateShortcut(.rest), !parked, !motion.sleeping, panel.ignoresMouseEvents else { exit(10) }
-        print("Passed visible rest, cycling and resume checks")
+        guard hypot(motion.center.x-anchor.x, motion.center.y-anchor.y) < 9 else { exit(38) }
+        selfPlay()
+        guard mode == .play, playItem.state == .on, !parked, panel.ignoresMouseEvents else { exit(39) }
+        feed()
+        let pt = NSEvent.mouseLocation
+        let rect = panel.screen!.visibleFrame
+        let t = ProcessInfo.processInfo.systemUptime - start
+        for step in 0...24 { guide(pt, rect, at: t+Double(step)/60) }
+        guard foodPanel?.isVisible == true, foodPanel?.ignoresMouseEvents == true else { exit(40) }
+        let before = foodPanel?.frame.origin
+        guide(CGPoint(x: pt.x+120,y: pt.y), rect, at: t+0.42)
+        guard before?.x == foodPanel?.frame.origin.x else { exit(41) }
+        toggleRest()
+        guard parked, foodPanel?.isVisible == false else { exit(42) }
+        resume()
+        print("Passed return continuity, self-play, feeding overlay, and rest checks")
         guard let larger = sizeMenu.item(withTag: 150) else { exit(35) }
         selectSize(larger)
         guard panel.ignoresMouseEvents, panel.frame.width == 192 else { exit(36) }
@@ -493,6 +621,8 @@ final class Companion: NSObject, NSApplicationDelegate {
             timer?.invalidate()
             localNap = false
             panel.orderOut(nil)
+            foodPanel?.orderOut(nil)
+            calls.silence()
         } else {
             follow()
         }
@@ -500,7 +630,7 @@ final class Companion: NSObject, NSApplicationDelegate {
 
     private func follow() {
         timer?.invalidate()
-        if !parked {
+        if !parked && mode == .follow {
             let scale = motion.scale
             motion = Motion()
             motion.scale = scale
@@ -540,8 +670,14 @@ final class Companion: NSObject, NSApplicationDelegate {
             let mouse = NSEvent.mouseLocation
             if screenRects.isEmpty { screenRects = NSScreen.screens.map { ($0.frame, $0.visibleFrame) } }
             guard let frame = screenRects.first(where: { $0.bounds.contains(mouse) })?.visible ?? screenRects.first?.visible else { return }
-            gestures(mouse, at: now)
-            motion.step(at: now, pointer: mouse, pressed: NSEvent.pressedMouseButtons != 0, frame: frame)
+            if mode == .follow {
+                gestures(mouse, at: now)
+                motion.step(at: now, pointer: mouse, pressed: NSEvent.pressedMouseButtons != 0, frame: frame)
+            } else {
+                if mode == .play && playArea == nil { playArea = panel.screen?.visibleFrame ?? frame }
+                let area = mode == .play ? playArea ?? frame : frame
+                guide(mouse, area, at: now)
+            }
         }
         positionPanel()
 

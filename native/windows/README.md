@@ -2,6 +2,16 @@
 
 This is an unsigned desktop preview. Target Windows 10 (version 1803 or newer) or Windows 11 on a PC with a compatible wgpu graphics driver. It does not install a service, change the system cursor, or add a startup item. The Windows runtime and power draw require live validation on Windows.
 
+## Play and feeding
+
+Open the paw or moon in the Mac menu bar, or the pet in the Windows tray.
+
+- **Rest here** or **Control + Shift + P** keeps your pet in place. Drag it to move it. Press **Control + Shift + P** again or choose **Follow cursor** to walk back to the pointer.
+- **Self-play** lets the pet wander along the bottom of the current display and pick from 13 actions. Switch to **Follow cursor** to call it back.
+- **Feeding** drops a treat when the pointer stays still for about 0.3 seconds. Move away and the pet will chase the treat. After it eats, move the pointer at least 48 screen points and pause again. Each animal has a different treat.
+- **Preview animal call** plays the selected pet's sound once at your current volume. It works even when automatic calls are off.
+- **Animal calls on volume change** plays a short animal-specific sound when the system output level changes. Raising the volume plays the full call. Lowering it plays a softer variation. A held key lets the current sound finish. It starts enabled. Use the menu to turn it off. The app remembers your choice. Muted or fixed-volume outputs may stay silent.
+
 ## Use the preview
 
 Extract the folder and launch **AnimalCursor.exe**. Click the animal icon in the notification area, including the hidden icons menu, for all controls.

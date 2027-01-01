@@ -244,3 +244,34 @@ struct HorizontalShake {
         return shake
     }
 }
+
+#if NATIVE_PICKER
+extension Motion {
+    // Handoff to normal trail following must start at the last rendered foot.
+    mutating func guided(_ g: Guide, _ pose: AnimalFrame, in frame: CGRect) {
+        center = CGPoint(x: g.x, y: -g.y)
+        foot = center
+        display = frame
+        mouse = nil
+        down = false
+        lastTime = pose.t
+        lastActivity = pose.t
+        lastTap = -.infinity
+        tap = 0
+        clearance = .zero
+        trail.removeAll(keepingCapacity: true)
+        next = 0
+        remaining = 0
+        speed = 0
+        run = pose.run
+        phase = pose.phase
+        heading = pose.heading
+        bearing = heading
+        direction = sin(heading) < 0 ? -1 : 1
+        gaze = pose.gaze
+        look = pose.look
+        rest = pose.rest
+        sleeping = false
+    }
+}
+#endif

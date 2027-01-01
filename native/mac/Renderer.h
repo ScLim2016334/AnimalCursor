@@ -15,3 +15,14 @@ double ac_duration(int32_t index);
 const char *ac_pet(int32_t index, bool title);
 const char *ac_clip(int32_t index, bool title);
 void ac_release_string(const char *value);
+
+typedef struct {
+    double x, y, angle, distance, dt, food_x, food_y, bite;
+    int32_t clip, mode;
+    bool visible;
+} Guide;
+void ac_mode(void *engine, int32_t mode);
+Guide ac_guide(void *engine, AnimalFrame *pose, double x, double y,
+               double mx, double my, double left, double top, double width, double height, double scale);
+const char *ac_food(int32_t pet);
+uint32_t ac_call(int32_t pet, bool up, const uint8_t **out);

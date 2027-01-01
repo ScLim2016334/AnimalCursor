@@ -12,6 +12,7 @@ use std::{
 struct Engine {
     renderer: Renderer,
     player: Player,
+    activity: crate::activity::Activity,
 }
 #[repr(C)]
 struct AnimalFrame {
@@ -38,6 +39,7 @@ unsafe extern "C" fn ac_create(layer: *mut c_void) -> *mut Engine {
         Ok(renderer) => Box::into_raw(Box::new(Engine {
             renderer,
             player: Player::default(),
+            activity: Default::default(),
         })),
         Err(e) => {
             eprintln!("Metal initialization failed: {e}");
@@ -109,4 +111,78 @@ unsafe extern "C" fn ac_draw(engine: *mut Engine, input: *const AnimalFrame) -> 
         true
     }))
     .unwrap_or(false)
+}
+#[no_mangle]
+unsafe extern "C" fn ac_mode(engine: *mut Engine, mode: i32) {
+    if let Some(e) = engine.as_mut() {
+        e.activity.reset(mode);
+    }
+}
+#[no_mangle]
+unsafe extern "C" fn ac_guide(
+    engine: *mut Engine,
+    f: *mut AnimalFrame,
+    x: f64,
+    y: f64,
+    mx: f64,
+    my: f64,
+    left: f64,
+    top: f64,
+    width: f64,
+    height: f64,
+    scale: f64,
+) -> crate::activity::Guide {
+    use crate::motion::{Point, Rect};
+    let (Some(e), Some(f)) = (engine.as_mut(), f.as_mut()) else {
+        return Default::default();
+    };
+    let g = e.activity.tick(
+        f.t,
+        f.pet as usize,
+        Point { x, y },
+        Point { x: mx, y: my },
+        Rect {
+            x: left,
+            y: top,
+            width,
+            height,
+        },
+        scale,
+    );
+    let mut p = Pose {
+        run: f.run,
+        heading: f.heading,
+        phase: f.phase,
+        rest: f.rest,
+        look: f.look,
+        gaze: f.gaze,
+        ..Default::default()
+    };
+    g.animate(&mut p);
+    f.heading = p.heading;
+    f.run = p.run;
+    f.phase = p.phase;
+    f.rest = p.rest;
+    f.look = p.look;
+    f.gaze = p.gaze;
+    g
+}
+#[no_mangle]
+extern "C" fn ac_food(pet: i32) -> *const c_char {
+    CString::new(
+        crate::activity::FOOD
+            .get(pet as usize)
+            .copied()
+            .unwrap_or("🍎"),
+    )
+    .unwrap()
+    .into_raw()
+}
+#[no_mangle]
+unsafe extern "C" fn ac_call(pet: i32, up: bool, out: *mut *const u8) -> u32 {
+    let Some(out) = out.as_mut() else { return 0 };
+    // Borrowed static audio data remains valid for the lifetime of the process.
+    let bytes = crate::calls::call(pet as usize, up);
+    *out = bytes.as_ptr();
+    bytes.len() as u32
 }

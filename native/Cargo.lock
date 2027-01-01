@@ -13,13 +13,14 @@ dependencies = [
 
 [[package]]
 name = "animalcursor"
-version = "0.8.2"
+version = "0.8.4"
 dependencies = [
  "bytemuck",
  "glam",
  "pollster",
  "serde_json",
  "wgpu",
+ "windows",
  "windows-sys 0.59.0",
 ]
 

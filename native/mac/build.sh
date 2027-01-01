@@ -5,7 +5,7 @@ if [ -x .tools/cargo/bin/cargo ]; then
     export CARGO_HOME="$PWD/.tools/cargo" RUSTUP_HOME="$PWD/.tools/rustup"
     export PATH="$CARGO_HOME/bin:$PATH"
 fi
-app="${BUILD_DIR:-build/v082}/AnimalCursor Native.app"
+app="${BUILD_DIR:-build/v084}/AnimalCursor Native.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 work=target/mac-slices
 mkdir -p "$work"
@@ -25,7 +25,7 @@ build_slice() {
     fi
     xcrun swiftc -D NATIVE_PICKER -swift-version 6 -O -target "$arch-apple-macos12.0" \
         -module-cache-path "${TMPDIR:-/tmp}/AnimalCursor-SwiftModules" \
-        -import-objc-header mac/Renderer.h "${MAC_ENTRY:-mac/main.swift}" mac/Picker.swift ../mac/Motion.swift ../mac/Shortcuts.swift \
+        -import-objc-header mac/Renderer.h "${MAC_ENTRY:-mac/main.swift}" mac/Picker.swift mac/VolumeCalls.swift ../mac/Motion.swift ../mac/Shortcuts.swift \
         "$lib" -framework Metal -framework QuartzCore -framework CoreGraphics \
         -framework Foundation -framework IOKit -framework Security -o "$work/$arch"
 }
